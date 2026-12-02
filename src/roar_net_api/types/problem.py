@@ -6,6 +6,7 @@ from typing import Protocol, TypeVar
 
 from ..operations import (
     SupportsConstructionNeighbourhood,
+    SupportsDescription,
     SupportsDestructionNeighbourhood,
     SupportsEmptySolution,
     SupportsHeuristicSolution,
@@ -24,6 +25,7 @@ class Problem(
     SupportsEmptySolution[_TSolution],
     SupportsHeuristicSolution[_TSolution],
     SupportsLocalNeighbourhood[_TSolution],
+    SupportsDescription,
     SupportsRandomSolution[_TSolution],
     Protocol,
 ): ...
