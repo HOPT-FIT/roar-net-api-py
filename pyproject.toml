@@ -32,7 +32,7 @@ classifiers = [
     'Typing :: Typed',
     'Operating System :: OS Independent',
 ]
-dependencies = []
+dependencies = ["GeneticEngine>=0.8.10"]
 
 [project.urls]
 Repository = "https://github.com/roar-net/roar-net-api-py"
@@ -57,3 +57,7 @@ convention = "pep257"
 [tool.mypy]
 files = ["src/", "examples/"]
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["geneticengine.*"]
+ignore_missing_imports = true
