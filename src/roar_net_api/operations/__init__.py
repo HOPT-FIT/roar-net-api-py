@@ -5,16 +5,20 @@
 from .apply_move import SupportsApplyMove
 from .construction_neighbourhood import SupportsConstructionNeighbourhood
 from .copy_solution import SupportsCopySolution
+from .description import SupportsDescription
 from .destruction_neighbourhood import SupportsDestructionNeighbourhood
 from .empty_solution import SupportsEmptySolution
+from .feature_name import SupportsFeatureName
+from .feature_value import SupportsFeatureValue
+from .features import SupportsFeatures
 from .heuristic_solution import SupportsHeuristicSolution
 from .invert_move import SupportsInvertMove
 from .local_neighbourhood import SupportsLocalNeighbourhood
-from .lower_bound_increment import SupportsLowerBoundIncrement
 from .lower_bound import SupportsLowerBound
+from .lower_bound_increment import SupportsLowerBoundIncrement
 from .moves import SupportsMoves
-from .objective_value_increment import SupportsObjectiveValueIncrement
 from .objective_value import SupportsObjectiveValue
+from .objective_value_increment import SupportsObjectiveValueIncrement
 from .random_move import SupportsRandomMove
 from .random_moves_without_replacement import SupportsRandomMovesWithoutReplacement
 from .random_solution import SupportsRandomSolution
@@ -23,16 +27,20 @@ __all__ = [
     "SupportsApplyMove",
     "SupportsConstructionNeighbourhood",
     "SupportsCopySolution",
+    "SupportsDescription",
     "SupportsDestructionNeighbourhood",
     "SupportsEmptySolution",
+    "SupportsFeatureName",
+    "SupportsFeatureValue",
+    "SupportsFeatures",
     "SupportsHeuristicSolution",
     "SupportsInvertMove",
     "SupportsLocalNeighbourhood",
-    "SupportsLowerBoundIncrement",
     "SupportsLowerBound",
+    "SupportsLowerBoundIncrement",
     "SupportsMoves",
-    "SupportsObjectiveValueIncrement",
     "SupportsObjectiveValue",
+    "SupportsObjectiveValueIncrement",
     "SupportsRandomMove",
     "SupportsRandomMovesWithoutReplacement",
     "SupportsRandomSolution",

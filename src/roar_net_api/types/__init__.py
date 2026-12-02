@@ -2,12 +2,14 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
+from .feature import Feature
 from .move import Move
 from .neighbourhood import Neighbourhood
 from .problem import Problem
 from .solution import Solution
 
 __all__ = [
+    "Feature",
     "Move",
     "Neighbourhood",
     "Problem",
