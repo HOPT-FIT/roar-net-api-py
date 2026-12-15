@@ -1,12 +1,14 @@
 # SPDX-FileCopyrightText: © 2025 Authors of the roar-net-api-py project <https://github.com/roar-net/roar-net-api-py/blob/main/AUTHORS>
+# SPDX-FileCopyrightText: © 2026 David Sedlák <isedlak@fit.vut.cz>
 #
 # SPDX-License-Identifier: Apache-2.0
 
 import random
 from collections.abc import Iterable
 from logging import getLogger
-from typing import Optional, Protocol, TypeVar, Union
+from typing import Any, Optional, Protocol, TypeVar, Union
 
+from ..hyper_heuristics._move_scoring import MoveScorer, scored_moves
 from ..operations import (
     SupportsApplyMove,
     SupportsConstructionNeighbourhood,
@@ -32,18 +34,25 @@ class _Problem(
 ): ...
 
 
-def greedy_construction(problem: _Problem[_TSolution], solution: Optional[_TSolution] = None) -> _TSolution:
+def greedy_construction(
+    problem: _Problem[_TSolution],
+    solution: Optional[_TSolution] = None,
+    scorer: MoveScorer[Any, _TSolution] | None = None,
+) -> _TSolution:
     """
     Solves `problem` using a greedy construction approach.
 
     Note: if `solution` is given it must be a solution to `problem`. Otherwise, an empty solution is generated.
+    A move is considered extendable only if `lower_bound_increment` is defined.
+    If `scorer` is given, it ranks extendable moves (smaller is better); otherwise
+    `lower_bound_increment` supplies both the eligibility check and the score.
     """
     neigh = problem.construction_neighbourhood()
 
     if solution is None:
         solution = problem.empty_solution()
 
-    move_iter = iter(_valid_moves_and_increments(neigh, solution))
+    move_iter = iter(scored_moves(neigh, solution, scorer))
     move_and_incr = next(move_iter, None)
     while move_and_incr is not None:
         best_move, best_incr = move_and_incr
@@ -52,12 +61,12 @@ def greedy_construction(problem: _Problem[_TSolution], solution: Optional[_TSolu
             if incr < best_incr:
                 best_move = move
                 best_incr = incr
-                if incr == 0:
+                if scorer is None and incr == 0:
                     break
 
         solution = best_move.apply_move(solution)
 
-        move_iter = iter(_valid_moves_and_increments(neigh, solution))
+        move_iter = iter(scored_moves(neigh, solution, scorer))
         move_and_incr = next(move_iter, None)
 
     return solution

@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: © 2025 Authors of the roar-net-api-py project <https://github.com/roar-net/roar-net-api-py/blob/main/AUTHORS>
+# SPDX-FileCopyrightText: © 2026 David Sedlák <isedlak@fit.vut.cz>
 #
 # SPDX-License-Identifier: Apache-2.0
 
@@ -10,6 +11,7 @@ from .destruction_neighbourhood import SupportsDestructionNeighbourhood
 from .empty_solution import SupportsEmptySolution
 from .feature_name import SupportsFeatureName
 from .feature_value import SupportsFeatureValue
+from .feature_value_type import FeatureValueType, SupportsFeatureValueType
 from .features import SupportsFeatures
 from .heuristic_solution import SupportsHeuristicSolution
 from .invert_move import SupportsInvertMove
@@ -24,6 +26,7 @@ from .random_moves_without_replacement import SupportsRandomMovesWithoutReplacem
 from .random_solution import SupportsRandomSolution
 
 __all__ = [
+    "FeatureValueType",
     "SupportsApplyMove",
     "SupportsConstructionNeighbourhood",
     "SupportsCopySolution",
@@ -32,6 +35,7 @@ __all__ = [
     "SupportsEmptySolution",
     "SupportsFeatureName",
     "SupportsFeatureValue",
+    "SupportsFeatureValueType",
     "SupportsFeatures",
     "SupportsHeuristicSolution",
     "SupportsInvertMove",

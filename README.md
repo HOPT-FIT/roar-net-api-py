@@ -1,5 +1,6 @@
 <!--
 SPDX-FileCopyrightText: © 2025 Authors of the roar-net-api-py project <https://github.com/roar-net/roar-net-api-py/blob/main/AUTHORS>
+SPDX-FileCopyrightText: © 2026 David Sedlák <isedlak@fit.vut.cz>
 
 SPDX-License-Identifier: CC-BY-4.0
 -->
@@ -55,10 +56,106 @@ is the current list of supported algorithms:
 - Beam search: `beam_search`
 - Best improvement: `best_improvement`
 - First improvement: `first_improvement`
+- GP constructive hyper-heuristic: `gp_hyper_heuristic`, `evolve_gp_scorer`
 - GRASP: `grasp`
 - Greedy construction: `greedy_construction`
 - Random local search: `rls`
 - Simulated annealing: `sa`
+
+### Genetic Programming for constructive search
+
+The GP extension evolves a callable move scorer from the features exposed
+by a construction neighbourhood. Features are problem-model terminals;
+the GP primitive set is configured separately:
+
+```python
+import roar_net_api.algorithms as alg
+from roar_net_api.hyper_heuristics import (
+    DEFAULT_PRIMITIVES,
+    GPConfig,
+    GPValueType,
+    PrimitiveSpec,
+    evolve_gp_scorer,
+)
+
+ratio = PrimitiveSpec(
+    name="ratio",
+    input_types=(GPValueType.NUMBER, GPValueType.NUMBER),
+    output_type=GPValueType.NUMBER,
+    evaluator=lambda a, b: a / b if b != 0 else a,
+    description="Protected ratio of two numeric expressions.",
+)
+config = GPConfig(primitives=DEFAULT_PRIMITIVES + (ratio,))
+result = evolve_gp_scorer(problem, config=config)
+solution = result.solution
+scorer = result.scorer
+```
+
+By default, GP evaluates each scorer by comparing the configured
+`construction_algorithm` with and without that scorer. The per-instance
+fitness is `(candidate - baseline) / max(abs(baseline), 1)`, and the
+per-instance values are combined with their arithmetic mean. A negative
+per-instance score indicates an improvement. `result.fitness` is the
+aggregate training fitness.
+`result.objective_value` is the target solution's raw objective value.
+
+`construction_algorithm` must accept a `scorer` keyword argument. The built-in
+scorer-aware choices are `greedy_construction`, and `beam_search`.
+Use `functools.partial` to bind
+parameters such as beam search's width. Custom callbacks replace per-instance
+evaluation and aggregation separately:
+
+```python
+def instance_fitness(scorer, problem, solution):
+    # Evaluate with one or more algorithms and return one scalar.
+    greedy_start = (
+        solution.copy_solution() if solution is not None else None
+    )
+    beam_start = (
+        solution.copy_solution() if solution is not None else None
+    )
+    greedy_solution = alg.greedy_construction(
+        problem=problem,
+        solution=greedy_start,
+        scorer=scorer,
+    )
+    beam_solution = alg.beam_search(
+        problem=problem,
+        solution=beam_start,
+        scorer=scorer,
+        bw=10,
+    )
+    greedy_objective = greedy_solution.objective_value()
+    beam_objective = beam_solution.objective_value()
+    if greedy_objective is None or beam_objective is None:
+        return float("inf")
+    return (greedy_objective + beam_objective) / 2
+
+
+def worst_instance(scores):
+    return max(scores)
+
+
+config = GPConfig(
+    instance_fitness=instance_fitness,
+    fitness_aggregator=worst_instance,
+)
+```
+
+`instance_fitness` receives `(scorer, problem, solution)`. The optional
+`solution` is a copy of the initial target solution, if supplied.
+The callback returns a scalar to minimise.
+`fitness_aggregator` combines scores and returns a scalar to minimise.
+Custom evaluation is responsible for normalisation.
+
+`Feature.feature_value_type()` declares whether a feature is numeric or
+Boolean. GP evaluates feature terminals only when they are reached in an
+expression, and conditional primitives evaluate only the selected branch.
+User-defined ordinary primitives are eager; custom lazy control-flow
+primitives can accept zero-argument callables for their arguments.
+For training across several problem instances, feature descriptors must
+share the same ordered names and types and compute values from the supplied
+move and solution rather than capturing one instance.
 
 ## Using
 
@@ -84,26 +181,19 @@ from the protocol types for these operations to get type checking, for
 example:
 
 ```python
-from roar_net_api.operations import (
-  SupportsEmptySolution,
-  SupportsConstructiveNeighbourhood
-)
+from roar_net_api.operations import SupportsEmptySolution, SupportsConstructiveNeighbourhood
 
-class ConstructiveNeighbourhood:
-  ...
 
-class Solution:
-  ...
+class ConstructiveNeighbourhood: ...
 
-class Problem(
-  SupportsEmptySolution[Solution],
-  SupportsConstructiveNeighbourhood[ConstructiveNeighbourhood]
-):
-  def empty_solution(self) -> Solution:
-    ...
 
-  def constructive_neighbourhood(self) -> ConstructiveNeighbourhood:
-    ...
+class Solution: ...
+
+
+class Problem(SupportsEmptySolution[Solution], SupportsConstructiveNeighbourhood[ConstructiveNeighbourhood]):
+    def empty_solution(self) -> Solution: ...
+
+    def constructive_neighbourhood(self) -> ConstructiveNeighbourhood: ...
 ```
 
 where `...` would be for your implementation.

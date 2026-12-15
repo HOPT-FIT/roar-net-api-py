@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: © 2025 Authors of the roar-net-api-py project <https://github.com/roar-net/roar-net-api-py/blob/main/AUTHORS>
+# SPDX-FileCopyrightText: © 2026 David Sedlák <isedlak@fit.vut.cz>
 #
 # SPDX-License-Identifier: Apache-2.0
 
@@ -6,8 +7,9 @@ import bisect
 from collections.abc import Callable, Iterator
 from logging import getLogger
 from operator import itemgetter
-from typing import Generic, Optional, Protocol, Self, TypeVar, Union
+from typing import Any, Generic, Optional, Protocol, Self, TypeVar, Union
 
+from ..hyper_heuristics._move_scoring import MoveScorer, scored_moves
 from ..operations import (
     SupportsApplyMove,
     SupportsConstructionNeighbourhood,
@@ -82,7 +84,12 @@ class KMin(Generic[Key, Value]):
         return self.values.__len__()
 
 
-def beam_search(problem: _Problem[_TSolution], solution: Optional[_TSolution] = None, bw: int = 10) -> _TSolution:
+def beam_search(
+    problem: _Problem[_TSolution],
+    solution: Optional[_TSolution] = None,
+    bw: int = 10,
+    scorer: MoveScorer[Any, _TSolution] | None = None,
+) -> _TSolution:
     neigh = problem.construction_neighbourhood()
 
     if solution is None:
@@ -96,17 +103,15 @@ def beam_search(problem: _Problem[_TSolution], solution: Optional[_TSolution] = 
     if lb is None:
         return best
 
-    v: BSList[_TSolution] = [(lb, best)]
+    v: BSList[_TSolution] = [(lb if scorer is None else 0.0, best)]
 
     while True:
         candidates = KMin[Union[int, float], tuple[Union[int, float], _TSolution, _Move[_TSolution]]](
             bw, key=itemgetter(0)
         )
         for lb, s in v:
-            for m in neigh.moves(s):
-                incr = m.lower_bound_increment(s)
-                if incr is not None:
-                    candidates.insert((lb + incr, s, m))
+            for m, score in scored_moves(neigh, s, scorer):
+                candidates.insert((lb + score, s, m))
 
         if len(candidates) == 0:
             break

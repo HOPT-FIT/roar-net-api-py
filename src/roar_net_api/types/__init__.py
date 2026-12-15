@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: © 2025 Authors of the roar-net-api-py project <https://github.com/roar-net/roar-net-api-py/blob/main/AUTHORS>
+# SPDX-FileCopyrightText: © 2026 David Sedlák <isedlak@fit.vut.cz>
 #
 # SPDX-License-Identifier: Apache-2.0
 

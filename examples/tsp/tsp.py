@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 # SPDX-FileCopyrightText: © 2025 Authors of the roar-net-api-py project <https://github.com/roar-net/roar-net-api-py/blob/main/AUTHORS>
-#
+# SPDX-FileCopyrightText: © 2026 David Sedlák <isedlak@fit.vut.cz>
 # SPDX-License-Identifier: Apache-2.0
 
 from __future__ import annotations
@@ -10,15 +10,21 @@ import logging
 import math
 import random
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from logging import getLogger
-from typing import Optional, Protocol, Self, TextIO, TypeVar, final
+from typing import Optional, Protocol, Self, TextIO, TypeVar, Union, final
 
 from roar_net_api.operations import (
+    FeatureValueType,
     SupportsApplyMove,
     SupportsConstructionNeighbourhood,
     SupportsCopySolution,
+    SupportsDescription,
     SupportsEmptySolution,
+    SupportsFeatureName,
+    SupportsFeatures,
+    SupportsFeatureValue,
+    SupportsFeatureValueType,
     SupportsLocalNeighbourhood,
     SupportsLowerBound,
     SupportsLowerBoundIncrement,
@@ -155,19 +161,133 @@ class TwoOptMove(SupportsApplyMove[Solution], SupportsObjectiveValueIncrement[So
         return incr
 
 
+# ---------------------------------- Features ---------------------------------
+
+
+@final
+class AddFeature(
+    SupportsFeatureValue[AddMove, Solution],
+    SupportsFeatureName,
+    SupportsFeatureValueType,
+    SupportsDescription,
+):
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        value_type: FeatureValueType,
+        evaluator: Callable[[AddMove, Solution], Optional[Union[int, float, bool]]],
+    ):
+        self._name = name
+        self._description = description
+        self._value_type = value_type
+        self._evaluator = evaluator
+
+    def feature_name(self) -> str:
+        return self._name
+
+    def description(self) -> str:
+        return self._description
+
+    def feature_value_type(self) -> FeatureValueType:
+        return self._value_type
+
+    def feature_value(self, move: AddMove, solution: Solution) -> Optional[Union[int, float, bool]]:
+        return self._evaluator(move, solution)
+
+
+def _eval_edge_cost(move: AddMove, solution: Solution) -> float:
+    return float(solution.problem.dist[move.i][move.j])
+
+
+def _eval_return_cost(move: AddMove, solution: Solution) -> float:
+    return float(solution.problem.dist[move.j][solution.tour[0]])
+
+
+def _eval_min_outgoing_cost(move: AddMove, solution: Solution) -> float:
+    prob = solution.problem
+    rem = [c for c in solution.not_visited if c != move.j]
+    if not rem:
+        return float(prob.dist[move.j][solution.tour[0]])
+    return float(min(prob.dist[move.j][c] for c in rem))
+
+
+def _eval_avg_outgoing_cost(move: AddMove, solution: Solution) -> float:
+    prob = solution.problem
+    rem = [c for c in solution.not_visited if c != move.j]
+    if not rem:
+        return float(prob.dist[move.j][solution.tour[0]])
+    return float(sum(prob.dist[move.j][c] for c in rem)) / len(rem)
+
+
+def _eval_completion_ratio(move: AddMove, solution: Solution) -> float:
+    return len(solution.tour) / float(solution.problem.n)
+
+
+def _eval_is_last_step(move: AddMove, solution: Solution) -> bool:
+    return len(solution.not_visited) == 1
+
+
 # ------------------------------- Neighbourhood ------------------------------
 
 
 @final
-class AddNeighbourhood(SupportsMoves[Solution, AddMove]):
+class AddNeighbourhood(SupportsMoves[Solution, AddMove], SupportsFeatures[AddFeature], SupportsDescription):
     def __init__(self, problem: Problem):
         self.problem = problem
+        self._features: tuple[AddFeature, ...] = (
+            AddFeature(
+                "edge_cost",
+                "Distance (double) from the last visited node i to the candidate node j.",
+                FeatureValueType.FLOAT,
+                _eval_edge_cost,
+            ),
+            AddFeature(
+                "return_cost",
+                "Distance (double) from the candidate node j back to the starting tour node.",
+                FeatureValueType.FLOAT,
+                _eval_return_cost,
+            ),
+            AddFeature(
+                "min_outgoing_cost",
+                "Minimum distance (double) from candidate node j to any remaining unvisited node.",
+                FeatureValueType.FLOAT,
+                _eval_min_outgoing_cost,
+            ),
+            AddFeature(
+                "avg_outgoing_cost",
+                "Average distance (double) from candidate node j to all remaining unvisited nodes.",
+                FeatureValueType.FLOAT,
+                _eval_avg_outgoing_cost,
+            ),
+            AddFeature(
+                "completion_ratio",
+                "Fraction (double in [0, 1]) of nodes already visited in the current partial tour.",
+                FeatureValueType.FLOAT,
+                _eval_completion_ratio,
+            ),
+            AddFeature(
+                "is_last_step",
+                "Boolean flag (bool) indicating whether candidate node j completes the tour.",
+                FeatureValueType.BOOLEAN,
+                _eval_is_last_step,
+            ),
+        )
+
+    def description(self) -> str:
+        return (
+            "Sequential node-addition construction neighbourhood: each move appends an unvisited node j to "
+            "the end of the current partial tour (ending at node i) until all nodes are visited."
+        )
 
     def moves(self, solution: Solution) -> Iterable[AddMove]:
         assert self.problem == solution.problem
         i = solution.tour[-1]
         for j in solution.not_visited:
             yield AddMove(self, i, j)
+
+    def features(self) -> Sequence[AddFeature]:
+        return self._features
 
 
 @final
@@ -239,6 +359,7 @@ class Problem(
     SupportsLocalNeighbourhood[TwoOptNeighbourhood],
     SupportsEmptySolution[Solution],
     SupportsRandomSolution[Solution],
+    SupportsDescription,
 ):
     def __init__(self, dist: tuple[tuple[int, ...], ...], name: str):
         self.dist = tuple(tuple(t) for t in dist)
@@ -246,6 +367,14 @@ class Problem(
         self.n = len(self.dist)
         self.c_nbhood: Optional[AddNeighbourhood] = None
         self.l_nbhood: Optional[TwoOptNeighbourhood] = None
+
+    def description(self) -> str:
+        return (
+            f"Symmetric Travelling Salesman Problem (TSP) instance '{self.name}' with {self.n} nodes. "
+            "A partial tour is constructed sequentially starting from node 0 by appending one unvisited node "
+            "at each step until all nodes are visited and returning to node 0. The objective is to minimise "
+            "the total closed tour length."
+        )
 
     def __str__(self) -> str:
         out: list[str] = []
@@ -314,23 +443,23 @@ class Problem(
 
 if __name__ == "__main__":
     import roar_net_api.algorithms as alg
+    import roar_net_api.hyper_heuristics as hh
 
     logging.basicConfig(stream=sys.stderr, level="INFO", format="%(levelname)s;%(asctime)s;%(message)s")
 
     problem = Problem.from_textio(sys.stdin)
 
     # Run greedy construction to get an initial solution
-    solution = alg.greedy_construction(problem)
-    # solution = alg.beam_search(problem, bw=10)
-    # solution = alg.grasp(problem, 30.0)
-    log.info(f"Objective value after constructive search: {solution.objective_value()}")
+    log.info("=== With default scorer ===")
+    log.info(f"Greedy construction: {alg.greedy_construction(problem).objective_value()}")
+    log.info(f"Beam search: {alg.beam_search(problem).objective_value()}")
 
-    # Run simulated annealing to improve the previous solution
-    solution = alg.sa(problem, solution, 10.0, 30.0)
-    # solution = alg.rls(problem, solution, 10.0)
-    # solution = alg.best_improvement(problem, solution)
-    # solution = alg.first_improvement(problem, solution)
-    log.info(f"Objective value after local search: {solution.objective_value()}")
+    config = hh.GPConfig(time_budget=300.0, max_tree_depth=6, construction_algorithm=alg.greedy_construction)
+    result = hh.evolve_gp_scorer(problem, config=config)
+    log.info("Evolved scorer: %s", result.scorer)
+    log.info("Aggregate training fitness: %s", result.fitness)
+    log.info("Returned target objective: %s", result.objective_value)
 
-    # Print the final solution to stdout
-    solution.to_textio(sys.stdout)
+    log.info("=== With evolved scorer ===")
+    log.info(f"Greedy construction: {alg.greedy_construction(problem, scorer=result.scorer).objective_value()}")
+    log.info(f"Beam search: {alg.beam_search(problem, scorer=result.scorer).objective_value()}")
