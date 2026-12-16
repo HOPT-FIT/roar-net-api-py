@@ -11,12 +11,4 @@ from .greedy_construction import greedy_construction
 from .rls import rls
 from .sa import sa
 
-__all__ = [
-    "beam_search",
-    "best_improvement",
-    "first_improvement",
-    "grasp",
-    "greedy_construction",
-    "rls",
-    "sa"
-]
+__all__ = ["beam_search", "best_improvement", "first_improvement", "grasp", "greedy_construction", "rls", "sa"]

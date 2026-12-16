@@ -44,6 +44,9 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = ["mypy>=1.16.0", "ruff>=0.11.8"]
+examples = [
+    "vrplib>=2.2.0",
+]
 
 [tool.ruff]
 line-length = 120
