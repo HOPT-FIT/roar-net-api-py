@@ -41,12 +41,22 @@ class Problem(
     def construction_neighbourhood(self) -> AddNeighbourhood:
         if self.c_nbhood is None:
             # self.c_nbhood = AddNeighbourhood(self)
-            self.c_nbhood = InsertionNeighbourhood(self)
+            # self.c_nbhood = InsertionNeighbourhood(self)
+            self.c_nbhood = MergingNeighbourhood(self)
         return self.c_nbhood
 
     def empty_solution(self) -> Solution:
-        # one empty route; all customers (1..n-1) unassigned
-        return Solution(self, [[]], [0], set(range(1, self.n)), 0)
+        if isinstance(self.c_nbhood, MergingNeighbourhood):
+            return Solution(
+                self,
+                [[c] for c in range(1, self.n)],
+                [self.demand[c] for c in range(1, self.n)],
+                set(),
+                sum([2 * self.get_dist(self.depot, c) for c in range(1, self.n)]),
+            )
+        else:
+            # One empty route, with no load, all customers unvisited, lower bound 0
+            return Solution(self, [[]], [0], set(range(1, self.n)), 0)
 
     @classmethod
     def from_textio(cls, f: TextIO) -> Self:

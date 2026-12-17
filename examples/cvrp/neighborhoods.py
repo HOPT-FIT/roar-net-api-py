@@ -57,6 +57,16 @@ class AddMove(SupportsApplyMove[Solution], SupportsLowerBoundIncrement[Solution]
 
 
 @final
+class AddNeighbourhood(SupportsMoves[Solution, AddMove]):
+    def __init__(self, problem: Problem):
+        self.problem = problem
+
+    def moves(self, solution: Solution) -> Iterable[AddMove]:
+        for j in sorted(solution.not_visited):
+            yield AddMove(self, j)
+
+
+@final
 class InsertionMove(SupportsApplyMove[Solution], SupportsLowerBoundIncrement[Solution]):
     """Construction: insert customer j into an already existing route k at position i (without violating capacity), or open a new route."""
 
@@ -110,37 +120,6 @@ class InsertionMove(SupportsApplyMove[Solution], SupportsLowerBoundIncrement[Sol
 
 
 @final
-class MergeMove(SupportsApplyMove[Solution], SupportsLowerBoundIncrement[Solution]):
-    """Construction: merge two routes r1 and r2 into one route (without violating capacity)."""
-
-    def __init__(self, neighbourhood: MergingNeighbourhood, r1: int, r2: int):
-        self.neighbourhood = neighbourhood
-        self.r1 = r1
-        self.r2 = r2
-
-    def apply_move(self, solution: Solution) -> Solution:
-        # TODO
-        pass
-
-    def lower_bound_increment(self, solution: Solution) -> float:
-        # TODO
-        pass
-
-
-# ------------------------------- Neighbourhoods ------------------------------
-
-
-@final
-class AddNeighbourhood(SupportsMoves[Solution, AddMove]):
-    def __init__(self, problem: Problem):
-        self.problem = problem
-
-    def moves(self, solution: Solution) -> Iterable[AddMove]:
-        for j in sorted(solution.not_visited):
-            yield AddMove(self, j)
-
-
-@final
 class InsertionNeighbourhood(SupportsMoves[Solution, InsertionMove]):
     def __init__(self, problem: Problem):
         self.problem = problem
@@ -153,9 +132,85 @@ class InsertionNeighbourhood(SupportsMoves[Solution, InsertionMove]):
 
 
 @final
+class MergeMove(SupportsApplyMove[Solution], SupportsLowerBoundIncrement[Solution]):
+    """Construction: merge two routes r1 and r2 into one route (without violating capacity)."""
+
+    def __init__(self, neighbourhood: MergingNeighbourhood, r1: int | list[int], r2: int | list[int]):
+        """r1 and r2 can be either route indices (int) or unassigned customer to merge (only one, so only one element in the list)."""
+        self.neighbourhood = neighbourhood
+        self.r1 = r1
+        self.r2 = r2
+        for r in (r1, r2):
+            if isinstance(r, list) and len(r) != 1:
+                raise ValueError("If r1 or r2 is a list, it must contain exactly one unassigned customer.")
+
+    def apply_move(self, solution: Solution) -> Solution:
+        lbi = self.lower_bound_increment(solution)
+        assert lbi is not None, "Lower bound increment should not be None for a valid merge move."
+        solution.lb += lbi
+
+        route1 = solution.routes[self.r1] if isinstance(self.r1, int) else self.r1
+        route2 = solution.routes[self.r2] if isinstance(self.r2, int) else self.r2
+        merged_route = route1 + route2
+        load1 = solution.loads[self.r1] if isinstance(self.r1, int) else solution.problem.demand[self.r1[0]]
+        load2 = solution.loads[self.r2] if isinstance(self.r2, int) else solution.problem.demand[self.r2[0]]
+        merged_load = load1 + load2
+
+        unvisited_to_remove = [
+            self.r2[0] if isinstance(self.r2, list) else None,
+            self.r1[0] if isinstance(self.r1, list) else None,
+        ]
+
+        for uc in unvisited_to_remove:
+            if uc is not None:
+                solution.not_visited.remove(uc)
+
+        route_ids_to_remove = [
+            self.r1 if isinstance(self.r1, int) else None,
+            self.r2 if isinstance(self.r2, int) else None,
+        ]
+
+        valid_route_ids_to_remove = [rid for rid in route_ids_to_remove if rid is not None]
+        for route_id_to_remove in sorted(valid_route_ids_to_remove, reverse=True):
+            if route_id_to_remove is not None:
+                del solution.loads[route_id_to_remove]
+                del solution.routes[route_id_to_remove]
+
+        solution.routes.append(merged_route)
+        solution.loads.append(merged_load)
+
+        return solution
+
+    def lower_bound_increment(self, solution: Solution) -> float:
+        load_r1 = solution.loads[self.r1] if isinstance(self.r1, int) else solution.problem.demand[self.r1[0]]
+        load_r2 = solution.loads[self.r2] if isinstance(self.r2, int) else solution.problem.demand[self.r2[0]]
+        r1_route = solution.routes[self.r1] if isinstance(self.r1, int) else self.r1
+        r2_route = solution.routes[self.r2] if isinstance(self.r2, int) else self.r2
+        if load_r1 + load_r2 > solution.problem.capacity:
+            return None  # capacity violation
+
+        return -(
+            solution.problem.get_dist(solution.problem.depot, r2_route[0])
+            + solution.problem.get_dist(r1_route[-1], solution.problem.depot)
+        ) + solution.problem.get_dist(r1_route[-1], r2_route[0])
+
+
+@final
 class MergingNeighbourhood(SupportsMoves[Solution, MergeMove]):
     def __init__(self, problem: Problem):
         self.problem = problem
 
     def moves(self, solution: Solution) -> Iterable[MergeMove]:
-        pass
+        for r1 in range(len(solution.routes)):
+            for r2 in range(r1 + 1, len(solution.routes)):
+                yield MergeMove(self, r1, r2)
+
+        for uc1 in solution.not_visited:
+            for uc2 in solution.not_visited:
+                if uc1 != uc2:
+                    yield MergeMove(self, [uc1], [uc2])
+
+        for r1 in range(len(solution.routes)):
+            for uc in solution.not_visited:
+                yield MergeMove(self, r1, [uc])
+                yield MergeMove(self, [uc], r1)
