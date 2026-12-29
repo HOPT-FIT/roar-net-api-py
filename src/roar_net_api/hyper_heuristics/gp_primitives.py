@@ -35,8 +35,8 @@ class PrimitiveSpec:
     """A typed GP operation that can be added to or used instead of the default primitive set.
 
     Eager primitives receive evaluated positional arguments. Lazy primitives receive zero-argument
-    callables for their arguments and may evaluate only the branches they need. The built-in
-    ``if_then_else``, ``and``, and ``or`` primitives use lazy evaluation.
+    callables for their arguments and may evaluate only the branches they need. The built-in primitives
+    use lazy evaluation.
     """
 
     name: str
@@ -109,39 +109,8 @@ def _feature_type(feature: Any) -> GPValueType:
     return GPValueType.NUMBER
 
 
-def _safe_divide(left: float, right: float) -> float:
+def _safe_div(left: float, right: float) -> float:
     return left / right if abs(right) > 1e-12 else left
-
-
-def _if_then_else(
-    condition: Callable[[], bool | None],
-    then_value: Callable[[], float | None],
-    else_value: Callable[[], float | None],
-) -> float | None:
-    result = condition()
-    if result is None:
-        return None
-    return then_value() if result else else_value()
-
-
-def _and(
-    left: Callable[[], bool | None],
-    right: Callable[[], bool | None],
-) -> bool | None:
-    first = left()
-    if first is None or not first:
-        return first
-    return right()
-
-
-def _or(
-    left: Callable[[], bool | None],
-    right: Callable[[], bool | None],
-) -> bool | None:
-    first = left()
-    if first is None or first:
-        return first
-    return right()
 
 
 DEFAULT_PRIMITIVES: tuple[PrimitiveSpec, ...] = (
@@ -153,52 +122,26 @@ DEFAULT_PRIMITIVES: tuple[PrimitiveSpec, ...] = (
         symbol="+",
     ),
     PrimitiveSpec(
-        "subtract",
+        "sub",
         (GPValueType.NUMBER, GPValueType.NUMBER),
         GPValueType.NUMBER,
         lambda a, b: a - b,
         symbol="-",
     ),
     PrimitiveSpec(
-        "multiply",
+        "mul",
         (GPValueType.NUMBER, GPValueType.NUMBER),
         GPValueType.NUMBER,
         lambda a, b: a * b,
         symbol="*",
     ),
-    PrimitiveSpec("protected_divide", (GPValueType.NUMBER, GPValueType.NUMBER), GPValueType.NUMBER, _safe_divide),
-    PrimitiveSpec("minimum", (GPValueType.NUMBER, GPValueType.NUMBER), GPValueType.NUMBER, min),
-    PrimitiveSpec("maximum", (GPValueType.NUMBER, GPValueType.NUMBER), GPValueType.NUMBER, max),
-    PrimitiveSpec("negate", (GPValueType.NUMBER,), GPValueType.NUMBER, lambda value: -value),
-    PrimitiveSpec("absolute", (GPValueType.NUMBER,), GPValueType.NUMBER, abs),
-    PrimitiveSpec(
-        "less_than",
-        (GPValueType.NUMBER, GPValueType.NUMBER),
-        GPValueType.BOOLEAN,
-        lambda a, b: a < b,
-        symbol="<",
-    ),
-    PrimitiveSpec(
-        "less_equal",
-        (GPValueType.NUMBER, GPValueType.NUMBER),
-        GPValueType.BOOLEAN,
-        lambda a, b: a <= b,
-        symbol="<=",
-    ),
-    PrimitiveSpec("and", (GPValueType.BOOLEAN, GPValueType.BOOLEAN), GPValueType.BOOLEAN, _and, lazy=True),
-    PrimitiveSpec("or", (GPValueType.BOOLEAN, GPValueType.BOOLEAN), GPValueType.BOOLEAN, _or, lazy=True),
-    PrimitiveSpec("not", (GPValueType.BOOLEAN,), GPValueType.BOOLEAN, lambda value: not value),
-    PrimitiveSpec(
-        "if_then_else",
-        (GPValueType.BOOLEAN, GPValueType.NUMBER, GPValueType.NUMBER),
-        GPValueType.NUMBER,
-        _if_then_else,
-        lazy=True,
-    ),
+    PrimitiveSpec("p_div", (GPValueType.NUMBER, GPValueType.NUMBER), GPValueType.NUMBER, _safe_div),
+    PrimitiveSpec("min", (GPValueType.NUMBER, GPValueType.NUMBER), GPValueType.NUMBER, min),
+    PrimitiveSpec("max", (GPValueType.NUMBER, GPValueType.NUMBER), GPValueType.NUMBER, max),
 )
 
 
-def _build_feature_terminal(feature: Any) -> type[NumExpr] | type[BoolExpr]:
+def _build_feature_terminal(feature: Any) -> type[NumExpr | BoolExpr]:
     value_type = _feature_type(feature)
     base = _expression_type(value_type)
     suffix = re.sub(r"\W+", "_", feature.feature_name())
@@ -231,7 +174,7 @@ def _build_feature_terminal(feature: Any) -> type[NumExpr] | type[BoolExpr]:
     return make_dataclass(name, [], bases=(base,), namespace=namespace)
 
 
-def _build_primitive_node(spec: PrimitiveSpec) -> type[NumExpr] | type[BoolExpr]:
+def _build_primitive_node(spec: PrimitiveSpec) -> type[NumExpr | BoolExpr]:
     result_base = _expression_type(spec.output_type)
     argument_fields = [
         (f"arg_{index}", _expression_type(argument_type)) for index, argument_type in enumerate(spec.input_types)

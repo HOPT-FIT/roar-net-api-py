@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from .gp_config import GPConfig
-from .gp_hyper_heuristic import GPResult, GPScorer, evolve_gp_scorer, gp_hyper_heuristic
+from .gp_hyper_heuristic import GPResult, GPScorer, GPStats, evolve_gp_scorer, gp_hyper_heuristic
 from .gp_primitives import DEFAULT_PRIMITIVES, GPValueType, PrimitiveSpec
 
 __all__ = [
@@ -11,6 +11,7 @@ __all__ = [
     "GPConfig",
     "GPResult",
     "GPScorer",
+    "GPStats",
     "GPValueType",
     "PrimitiveSpec",
     "evolve_gp_scorer",

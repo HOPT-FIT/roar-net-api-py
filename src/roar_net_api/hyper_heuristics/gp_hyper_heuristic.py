@@ -20,6 +20,7 @@ from geneticengine.algorithms.gp.operators.mutation import GenericMutationStep
 from geneticengine.algorithms.gp.operators.novelty import NoveltyStep
 from geneticengine.algorithms.gp.operators.selection import TournamentSelection
 from geneticengine.evaluation.budget import TimeBudget
+from geneticengine.evaluation.tracker import ProgressTracker
 from geneticengine.problems import SingleObjectiveProblem
 from geneticengine.random.sources import NativeRandomSource
 from geneticengine.representations.tree.initializations import MaxDepthDecider
@@ -103,7 +104,14 @@ class GPResult(Generic[_TSolution]):
     objective_value: int | float | None
 
 
-def _relative_improvement(objective: int | float | None, baseline: int | float | None) -> float:
+@dataclass
+class GPStats:
+    """Optional progress statistics reported by GeneticEngine."""
+
+    fitness_evaluations: int = 0
+
+
+def _relative_improvement(objective: float | None, baseline: float | None) -> float:
     if objective is None:
         return float("inf")
     if baseline is None:
@@ -135,6 +143,7 @@ def evolve_gp_scorer(
     config: GPConfig | None = None,
     solution: _TSolution | None = None,
     extra_features: Sequence[Any] = (),
+    stats: GPStats | None = None,
 ) -> GPResult[_TSolution]:
     """Evolve a typed GP move scorer using configurable per-instance fitness and aggregation.
 
@@ -146,8 +155,15 @@ def evolve_gp_scorer(
     algorithm over its unscored baseline. The default fitness aggregator takes the arithmetic mean.
     A custom instance fitness can evaluate the scorer with any algorithms or metric; a custom
     aggregator combines those per-instance values.
+
+    If ``stats`` is provided, ``fitness_evaluations`` is populated from GeneticEngine's
+    ``ProgressTracker``. It counts evaluated GP individuals, including the initial population, but
+    does not include feature-only scorers evaluated before the GP search.
     """
     started = perf_counter()
+    if stats is not None:
+        stats.fitness_evaluations = 0
+
     cfg = GPConfig() if config is None else config
     algorithm = cfg.construction_algorithm
     target_neighbourhood = problem.construction_neighbourhood()
@@ -247,14 +263,18 @@ def evolve_gp_scorer(
 
     remaining_budget = cfg.time_budget - (perf_counter() - started)
     if remaining_budget > 0:
+        tracker = ProgressTracker(gp_problem) if stats is not None else None
         GeneticProgramming(
             problem=gp_problem,
             budget=TimeBudget(remaining_budget),
             representation=representation,
             random=rng,
+            tracker=tracker,
             population_size=cfg.population_size,
             step=gp_step,
         ).search()
+        if stats is not None and tracker is not None:
+            stats.fitness_evaluations = tracker.get_number_evaluations()
 
     final_solution = algorithm(
         problem=problem,
@@ -271,9 +291,10 @@ def gp_hyper_heuristic(
     problem: _Problem[_TSolution],
     config: GPConfig | None = None,
     solution: _TSolution | None = None,
+    stats: GPStats | None = None,
 ) -> _TSolution:
     """Solve a problem using Genetic Programming to design a constructive move scorer."""
-    return evolve_gp_scorer(problem, config=config, solution=solution).solution
+    return evolve_gp_scorer(problem, config=config, solution=solution, stats=stats).solution
 
 
-__all__ = ["GPResult", "GPScorer", "evolve_gp_scorer", "gp_hyper_heuristic"]
+__all__ = ["GPResult", "GPScorer", "GPStats", "evolve_gp_scorer", "gp_hyper_heuristic"]

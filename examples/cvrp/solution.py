@@ -40,10 +40,10 @@ class Solution(SupportsCopySolution, SupportsObjectiveValue, SupportsLowerBound)
 
     def to_textio(self, f: TextIO) -> None:
         for i, route in enumerate(self.routes):
-            f.write("Route #%d:" % (i + 1))
-            f.writelines(" %d" % (c + 1) for c in route)
+            f.write(f"Route #{i + 1}:")
+            f.writelines(f" {c + 1}" for c in route)
             f.write("\n")
-        f.write("Cost %d\n" % self.lb)
+        f.write(f"Cost {self.lb}\n")
 
     def copy_solution(self) -> Self:
         # share the (immutable) problem; deep-copy the mutable parts
